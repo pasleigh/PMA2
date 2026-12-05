@@ -164,6 +164,55 @@ function FeedbackPdfHeader($module_desc, $assesstype_desc, $mark_pc, $student_na
     return $html;
 }
 
+/**
+ * A percentage shown the way the current options ask (mark %, grade or class).
+ * Returns null when grade_display is 'none'.
+ */
+function FeedbackResultText($percent) {
+    $opts = GetFeedbackPdfOptions();
+    if ($opts['grade_display'] === 'none') {
+        return null;
+    }
+    if (!is_numeric($percent) || $percent < 0) {
+        return '&ndash;';
+    }
+    $criteria = FeedbackCriteriaForPercent($percent);
+    if ($opts['grade_display'] === 'grade' && $criteria) {
+        return htmlspecialchars($criteria[1]);
+    }
+    if ($opts['grade_display'] === 'class' && $criteria) {
+        return htmlspecialchars($criteria[0]);
+    }
+    return rtrim(rtrim(sprintf('%.1f', $percent), '0'), '.') . '%';
+}
+
+/**
+ * First page of the overall module feedback PDF: header with the overall mark and a
+ * breakdown table of the selected parts.
+ *
+ * @param array $parts  list of ['desc' => ..., 'weight' => percent of module, 'percent' => mark %]
+ */
+function FeedbackOverallSummaryHtml($module_desc, $student_name, $programme, array $markers, $title, $project_id, $overall_percent, array $parts) {
+    $html = FeedbackPdfHeader($module_desc, 'Overall Module', 100, $student_name, $programme, $markers, $title, $project_id,
+        is_numeric($overall_percent) ? (float) $overall_percent : null, 100);
+
+    $show_result = GetFeedbackPdfOptions()['grade_display'] !== 'none';
+    $html .= FeedbackPdfSectionHeading('Mark breakdown');
+    $html .= "<table class='fbp-q'><tr><td class='fbp-colhead' width='60%'>Assessment</td><td class='fbp-colhead'>Weight</td>"
+           . ($show_result ? "<td class='fbp-colhead'>Result</td>" : '') . "</tr>";
+    $n = 0;
+    foreach ($parts as $p) {
+        $alt = ($n++ % 2) ? " class='fbp-alt'" : '';
+        $html .= "<tr$alt><td class='fbp-qn'>" . htmlspecialchars($p['desc']) . "</td><td>{$p['weight']}%</td>"
+               . ($show_result ? '<td>' . FeedbackResultText($p['percent']) . '</td>' : '') . "</tr>";
+    }
+    if ($show_result) {
+        $html .= "<tr><td class='fbp-qn'>Overall module</td><td>100%</td><td><b>" . FeedbackResultText($overall_percent) . "</b></td></tr>";
+    }
+    $html .= "</table>";
+    return $html;
+}
+
 /** Section heading bar, e.g. "Section 1: Background (20%)". */
 function FeedbackPdfSectionHeading($text, $weight_pc = null) {
     $w = ($weight_pc !== null && $weight_pc !== '') ? " <span class='fbp-sec-w'>($weight_pc%)</span>" : '';

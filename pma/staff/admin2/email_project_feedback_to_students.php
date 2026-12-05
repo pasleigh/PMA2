@@ -16,6 +16,46 @@ require_once __BASE_DIR__ . '/vendor/autoload.php';
 
 (@include_once('./admin_functions.php')) or die('Cannot include admin functions<BR>');
 
+/**
+ * Build the feedback form HTML for one assessment part for one student.
+ * Returns null if the markstore count is not 1-3.
+ */
+function BuildPartFeedbackFormHtml($db, $sid, $p, $recs, $student_name, $username, $programme, $title, $project_id) {
+    global $markstores, $markstore_totals, $assessqs, $assessqs_cats, $p_description, $p_max, $p_percent,
+        $project_allocated, $staff_names2, $projects_setup, $pm_id, $module_short_description;
+
+    $marker_names = GetMarkerNamesArray($db, $sid, $p, $project_allocated, $staff_names2);
+    $mark_method = GetMarkMethodString($db, $sid, $p, $markstore_totals);
+    // NULL method (e.g. uploaded totals) gives '9999'; fall back to supervisor-only as on the _2 page
+    if (!preg_match('/^[01]{4}$/', (string) $mark_method) || $mark_method === '0000') {
+        $mark_method = '0001';
+    }
+    $marker_name = GetStaffNameFromID($db, $recs["marker_p{$p}m1_id"] ?? null, $staff_names2, null);
+    $is_numeric = GetIsNumeric($db, $pm_id, $p, $projects_setup);
+
+    $markstore_list = GetMarkStoreListFromMarkMethodString($mark_method, $markstores[$p][1], $markstores[$p][2], $markstores[$p][3]);
+    $marker_list = GetMarkerListFromMarkMethodString($mark_method, $marker_names[1], $marker_names[2], $marker_names[3]);
+
+    $desc = $p_description[$p];
+    switch (count($markstore_list) - 1) {
+        case 1:
+            return show_feedback_form1($db, $sid, $markstore_list[1], $markstore_list[1], $markstore_list[1], $markstore_totals, $assessqs[$p], $student_name, $username, $title, $marker_list[1], $marker_list[1], $marker_name, $project_id, $desc, $assessqs_cats[$p], $p_max[$p], $p_percent[$p], $programme, $p, $desc, $module_short_description, $is_numeric);
+        case 2:
+            return show_feedback_form2($db, $sid, $markstore_list[1], $markstore_list[2], $markstore_list[2], $markstore_totals, $assessqs[$p], $student_name, $username, $title, $marker_list[1], $marker_list[2], $marker_name, $project_id, $desc, $assessqs_cats[$p], $p_max[$p], $p_percent[$p], $programme, $p, $desc, $module_short_description, $is_numeric);
+        case 3:
+            return show_feedback_form3($db, $sid, $markstore_list[1], $markstore_list[2], $markstore_list[3], $markstore_totals, $assessqs[$p], $student_name, $username, $title, $marker_list[1], $marker_list[2], $marker_name, $project_id, $desc, $assessqs_cats[$p], $p_max[$p], $p_percent[$p], $programme, $p, $desc, $module_short_description, $is_numeric);
+    }
+    return null;
+}
+
+/** Overall module total (%) for a student, or -1 if there is none. */
+function GetOverallTotal($db, $sid, $markstore_totals) {
+    $results = $db->prepare("select total from $markstore_totals where sid=:sid");
+    $results->execute([':sid' => $sid]);
+    $row = $results->fetch();
+    return ($row && is_numeric($row['total'])) ? $row['total'] : -1;
+}
+
 $display_block = '';
 $display_block .= $connect_msg;
 
@@ -332,7 +372,11 @@ if ($is_module_admin || $admin_access) {
 
                 $email_fullname = "$student_name, $lb$lb";
                 // if not marked then do not email student
-                $total_mark_for_part = GetTotalForPart($db, $sid, $part, $markstore_totals);
+                if ($summary_mark == 1) {
+                    $total_mark_for_part = GetOverallTotal($db, $sid, $markstore_totals);
+                } else {
+                    $total_mark_for_part = GetTotalForPart($db, $sid, $part, $markstore_totals);
+                }
                 if ($checked_to_send == 'on') {
                     if ($total_mark_for_part >= 0) { //if( HaveAllMarkersMarked($sid, $part, $p_num_markers[$part], $markstores, $markstore_totals) )
                         $email_full = $email_fullname;
@@ -343,25 +387,33 @@ if ($is_module_admin || $admin_access) {
                         $display_block .= "<HR>$lb";
 
                         // Get the feedback form
-                        $feedback_form_html = '';
-                        $markstore = $markstores[$part][$who];
                         set_time_limit(0);
-
-                        $markstore_list = GetMarkStoreListFromMarkMethodString($mark_method, $markstores[$part][1], $markstores[$part][2], $markstores[$part][3]);
-
-                        $marker_list = GetMarkerListFromMarkMethodString($mark_method, $marker_names[1], $marker_names[2], $marker_names[3]);
-                        $third_marker_name = $marker_names[3];
-
-                        $num_markstores = count($markstore_list) - 1;
-                        //$markstore3 = "";
-                        if ($num_markstores == 1) {
-                            $feedback_form_html .= show_feedback_form1($db, $sid, $markstore_list[1], $markstore_list[1], $markstore_list[1], $markstore_totals, $assessqs_year, $student_name, $username, $title, $marker_list[1], $marker_list[1], $marker_name, $project_id, $assesstype_text, $assess_cats, $mark_max, $mark_pc, $programme, $part, $assesstype_text, $module_short_description, $is_numeric);
-                        } elseif ($num_markstores == 2) {
-                            $feedback_form_html .= show_feedback_form2($db, $sid, $markstore_list[1], $markstore_list[2], $markstore_list[2], $markstore_totals, $assessqs_year, $student_name, $username, $title, $marker_list[1], $marker_list[2], $marker_name, $project_id, $assesstype_text, $assess_cats, $mark_max, $mark_pc, $programme, $part, $assesstype_text, $module_short_description, $is_numeric);
-                        } elseif ($num_markstores == 3) {
-                            $feedback_form_html .= show_feedback_form3($db, $sid, $markstore_list[1], $markstore_list[2], $markstore_list[3], $markstore_totals, $assessqs_year, $student_name, $username, $title, $marker_list[1], $marker_list[2], $marker_name, $project_id, $assesstype_text, $assess_cats, $mark_max, $mark_pc, $programme, $part, $assesstype_text, $module_short_description, $is_numeric);
+                        if ($summary_mark == 1) {
+                            // Overall module feedback: summary page, then the sheet for each ticked part
+                            $summary_parts = [];
+                            $part_forms = '';
+                            for ($i = 1; $i <= $num_parts; $i++) {
+                                if (empty($_POST["show_mark_$i"])) {
+                                    continue;
+                                }
+                                $part_total = GetTotalForPart($db, $sid, $i, $markstore_totals);
+                                $summary_parts[] = ['desc' => $p_description[$i], 'weight' => $p_percent[$i],
+                                    'percent' => (is_numeric($part_total) && $part_total >= 0) ? $part_total : null];
+                                if (is_numeric($part_total) && $part_total >= 0) {
+                                    $part_html = BuildPartFeedbackFormHtml($db, $sid, $i, $recs, $student_name, $username, $programme, $title, $project_id);
+                                    if ($part_html !== null) {
+                                        $part_forms .= "<pagebreak />" . $part_html;
+                                    }
+                                }
+                            }
+                            $feedback_form_html = FeedbackOverallSummaryHtml($module_short_description, $student_name, $programme,
+                                ['Supervisor' => $supervisor_name, 'Second marker' => $second_marker_name],
+                                $title, $project_id, $total_mark_for_part, $summary_parts) . $part_forms;
                         } else {
-                            continue;
+                            $feedback_form_html = BuildPartFeedbackFormHtml($db, $sid, $part, $recs, $student_name, $username, $programme, $title, $project_id);
+                            if ($feedback_form_html === null) {
+                                continue;
+                            }
                         }
                         //$feedback_form_html = utf8_encode($feedback_form_html); // deprecated
                         $feedback_form_html = mb_convert_encoding($feedback_form_html, 'UTF-8', mb_list_encodings());
