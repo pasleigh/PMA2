@@ -236,6 +236,10 @@ if ($POST_OP == 'commit') {
 
             $id = "r$cat-$i";
             $rmark = $_POST[$id];
+            if ($is_numeric == 1) {
+                // Numeric marks are 0-100; never store a negative or over-range value
+                $rmark = max(0, min(100, (float) $rmark));
+            }
             $rmark = $rmark * $q_weight;
 
             $rmarks[$i] = $rmark;
