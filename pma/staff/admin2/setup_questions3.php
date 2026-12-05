@@ -57,7 +57,7 @@ if (isset($_POST['op']) && $_POST['op'] === 'save_section') {
     header('Content-Type: application/json');
 
     $cat = (int) ($_POST['cat'] ?? 0);
-    $new_numqs = (int) ($_POST["new_numqs$cat"] ?? 0);
+    $new_numqs = max(0, min(10, (int) ($_POST["new_numqs$cat"] ?? 0)));
 
     if ($cat < 1 || $cat > 5) {
         echo json_encode(['ok' => false, 'msg' => 'Invalid category number.']);
@@ -79,7 +79,8 @@ if (isset($_POST['op']) && $_POST['op'] === 'save_section') {
 
     for ($q = 1; $q <= $new_numqs; $q++) {
         $questions[$q] = isset($_POST["q$cat-$q"]) ? $_POST["q$cat-$q"] : '';
-        $num_responses[$q] = isset($_POST["res$cat-$q"]) ? (int) $_POST["res$cat-$q"] : 1;
+        // Clamp to the columns available (text1..text11) so the count saved matches the responses saved
+        $num_responses[$q] = max(1, min(11, isset($_POST["res$cat-$q"]) ? (int) $_POST["res$cat-$q"] : 1));
         $q_weights[$q] = isset($_POST["qw$cat-$q"]) ? (float) $_POST["qw$cat-$q"] : 100;
 
         for ($r = 1; $r <= $num_responses[$q]; $r++) {
@@ -118,7 +119,7 @@ if (isset($_POST['op']) && $_POST['op'] === 'save_section') {
 
         // Insert question rows
         for ($q = 1; $q <= $new_numqs; $q++) {
-            // Build dynamic columns for responses (text1/mark1 … text8/mark8)
+            // Build dynamic columns for responses (text1/mark1 … text11/mark11)
             $cols = 'cat, qid, question, entries, weight';
             $vals = ':cat, :qid, :question, :entries, :weight';
             $params = [
@@ -176,7 +177,7 @@ if (!$is_module_admin && !$admin_access) {
 
     $MAX_CATS = 5;
     $MAX_QUESTIONS = 10;
-    $MAX_RESPONSES = 8;
+    $MAX_RESPONSES = 11; // the assessqs tables have text1/mark1 … text11/mark11
 
     $display_block .= '<h1>View and edit questions, marks and section weightings</h1>';
     $display_block .= "<h2>$assesstype_text — $module_short_description $module_prefix$module1$module_postfix ($short_code) $year_begin/$year_end</h2>";
@@ -190,7 +191,7 @@ if (!$is_module_admin && !$admin_access) {
     <li>Change a response mark and click a radio button to preview the section score.</li>
     <li>Increase/decrease <em>Number of questions</em> and save — rows appear or disappear.</li>
     <li>Increase/decrease <em>Number of responses</em> per question and save — response rows appear or disappear.</li>
-    <li>Max: 5 sections, 10 questions per section, 8 responses per question.</li>
+    <li>Max: 5 sections, 10 questions per section, 11 responses per question.</li>
   </ul>
 </div><BR>";
 
@@ -263,7 +264,8 @@ the text indicates what to look for. Change the type on the
                 if ($is_numeric) {
                     $nr = 1;
                 }
-                $num_responses[$q] = $nr > 0 ? $nr : 1;
+                $nr = max(1, min($MAX_RESPONSES, $nr));
+                $num_responses[$q] = $nr;
                 $qw = is_numeric($row['weight']) ? (float) $row['weight'] : 100;
                 $q_weights_arr[$q] = $qw;
                 for ($r = 1; $r <= $MAX_RESPONSES; $r++) {
