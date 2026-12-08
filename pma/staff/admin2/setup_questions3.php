@@ -81,6 +81,9 @@ if (isset($_POST['op']) && $_POST['op'] === 'save_section') {
         $questions[$q] = isset($_POST["q$cat-$q"]) ? $_POST["q$cat-$q"] : '';
         // Clamp to the columns available (text1..text11) so the count saved matches the responses saved
         $num_responses[$q] = max(1, min(11, isset($_POST["res$cat-$q"]) ? (int) $_POST["res$cat-$q"] : 1));
+        if ($is_numeric) {
+            $num_responses[$q] = 1; // numeric questions have a single marker's prompt
+        }
         $q_weights[$q] = isset($_POST["qw$cat-$q"]) ? (float) $_POST["qw$cat-$q"] : 100;
 
         for ($r = 1; $r <= $num_responses[$q]; $r++) {
@@ -197,8 +200,8 @@ if (!$is_module_admin && !$admin_access) {
 
     if ($is_numeric) {
         $display_block .= "<div style='border: thin solid black; padding: 5px; background-color: #fceda7'>
-<p>This assessment is <strong>numeric</strong>. Define only <strong>one response</strong> per question —
-the text indicates what to look for. Change the type on the
+<p>This assessment is <strong>numeric</strong>: each question has a single <strong>marker's answer prompt</strong>
+(what the marker should look for) and the marker types a mark. Change the type on the
 <a href='./edit_module_settings.php?pm_id=$pm_id'>Module admin page</a> to switch.</p>
 </div>";
     }
@@ -274,7 +277,7 @@ the text indicates what to look for. Change the type on the
                 }
             } else {
                 $questions[$q] = 'Enter a new question';
-                $num_responses[$q] = 4;
+                $num_responses[$q] = $is_numeric ? 1 : 4;
                 $q_weights_arr[$q] = 100;
                 for ($r = 1; $r <= $MAX_RESPONSES; $r++) {
                     $resp_texts[$q][$r] = 'enter a response';
@@ -302,11 +305,15 @@ the text indicates what to look for. Change the type on the
     <div class='row mb-2 feedbackWeights'>
       <div class='col-auto'>
         Proportion of assessment:
-        <input type='number' id='weightpc_name$cat' name='weightpc_name$cat' value='$weight_pc' min='0' max='100' size='3'>%
+        <input type='number' id='weightpc_name$cat' name='weightpc_name$cat' value='$weight_pc' size='5' readonly tabindex='-1'
+               style='width:6ch; border:1px solid #adb5bd; border-radius:3px; background:#f1f3f5; padding:1px 4px; text-align:right; -moz-appearance:textfield; appearance:textfield;'
+               title='Calculated: weight factor x full marks for this section / part maximum mark'>%
+        <span class='text-muted small'>(calculated from the weight factor)</span>
       </div>
       <div class='col-auto'>
         Weight factor:
-        <input type='number' id='factor_name$cat' name='factor_name$cat' value='$factor' min='0' max='1' step='0.0001' size='4'>
+        <input type='number' id='factor_name$cat' name='factor_name$cat' value='$factor' min='0' max='1' step='0.0001' size='4'
+               oninput='recalcSection($cat)'>
       </div>
       <div class='col-auto'>
         Number of questions (max $MAX_QUESTIONS):
@@ -322,6 +329,28 @@ the text indicates what to look for. Change the type on the
             $nr = $num_responses[$q];
             $qtext = $questions[$q];
             $qw = $q_weights_arr[$q];
+            if ($is_numeric) {
+                $qw_control = "<label>Mark fraction (%):
+          <input type='number' id='qw$cat-$q' name='qw$cat-$q'
+                 value='$qw' min='0' max='100' step='1' size='4'
+                 onchange='recalcSection($cat)'>
+        </label>";
+            } else {
+                // Mark fraction only applies to numeric marking; keep the stored value but don't show it
+                $qw_control = "<input type='hidden' id='qw$cat-$q' name='qw$cat-$q' value='$qw'>";
+            }
+            if ($is_numeric) {
+                $responses_control = "<input type='hidden' id='res$cat-$q' name='res$cat-$q' value='1'>";
+                $response_heading = "Marker's answer prompt:";
+            } else {
+                $responses_control = "<label>Responses:
+          <input type='number' id='res$cat-$q' name='res$cat-$q'
+                 value='$nr' min='1' max='$MAX_RESPONSES' size='2'
+                 onchange='updateResponseVisibility($cat, $q)'>
+        </label>
+        &nbsp;";
+                $response_heading = 'Response text';
+            }
 
             $display_block .= "
     <div id='q_block_c{$cat}_q{$q}' class='question-block border rounded p-2 mb-2' $q_visible>
@@ -329,21 +358,12 @@ the text indicates what to look for. Change the type on the
         <input class='feedbackQem' type='text' id='q$cat-$q' name='q$cat-$q' value='$qtext' size='100'>
       </span><br>
       <div class='options ms-3'>
-        <label>Responses:
-          <input type='number' id='res$cat-$q' name='res$cat-$q'
-                 value='$nr' min='1' max='$MAX_RESPONSES' size='2'
-                 onchange='updateResponseVisibility($cat, $q)'>
-        </label>
-        &nbsp;
-        <label>Mark fraction (%):
-          <input type='number' id='qw$cat-$q' name='qw$cat-$q'
-                 value='$qw' min='0' max='100' step='1' size='4'
-                 onchange='recalcSection($cat)'>
-        </label>
+        $responses_control
+        $qw_control
         <table class='resp-table mt-1'>
           <thead><tr>
             <th style='width:2em'>#</th>
-            <th>Response text</th>
+            <th>$response_heading</th>
             <th style='width:6em'>Mark</th>
             <th style='width:3em'>Test</th>
           </tr></thead>
@@ -414,6 +434,8 @@ the text indicates what to look for. Change the type on the
 ?>
 <style>
   .question-block { background: #f9f9f9; }
+  input[id^=weightpc_name]::-webkit-outer-spin-button,
+  input[id^=weightpc_name]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   #sticker { position: fixed; top: 60px; right: 10px; background: #fceda7;
              border: 2px solid #aaa; padding: 6px 12px; font-weight: bold;
              border-radius: 4px; z-index: 999; }
@@ -546,8 +568,39 @@ function recalcSection(cat) {
     var el = document.getElementById('sectionmark' + cat);
     if (el) { el.textContent = sectionScore.toFixed(2); }
 
+    recalcProportion(cat);
+
     recalcGrandTotal();
 }
+
+// "Proportion of assessment" = factor x (full marks for the section) / part maximum mark.
+// Full marks assume every question is worth 100 (whatever its highest response mark is),
+// so it is factor x number of questions x 100. For numeric marking each question's 100 is
+// scaled by its mark fraction %, as the marking pages do.
+function recalcProportion(cat) {
+    var pcEl = document.getElementById('weightpc_name' + cat);
+    if (!pcEl) { return; }
+    var markmax = parseFloat(document.getElementById('markmax').value) || 0;
+    var factor  = parseFloat(document.getElementById('factor_name' + cat).value) || 0;
+    var numqs   = parseInt(document.getElementById('new_numqs' + cat).value, 10) || 0;
+    var full = 0;
+    for (var q = 1; q <= numqs; q++) {
+        var qmax = 100;
+        if (IS_NUMERIC) {
+            var qwEl = document.getElementById('qw' + cat + '-' + q);
+            var qw = qwEl ? parseFloat(qwEl.value) : 100;
+            qmax *= (isNaN(qw) ? 100 : qw) / 100;
+        }
+        full += qmax;
+    }
+    pcEl.value = markmax > 0 ? (Math.round(factor * full * 100 / markmax * 100) / 100) : 0;
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    for (var c = 1; c <= <?php echo $MAX_CATS; ?>; c++) {
+        if (document.getElementById('factor_name' + c)) { recalcSection(c); }
+    }
+});
 
 function recalcGrandTotal() {
     var MAX_CATS = <?php echo $MAX_CATS; ?>;
