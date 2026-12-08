@@ -724,13 +724,18 @@ if (IsAdmin($db, $this_staff_username)) {
             $("#assess_criteria_text").html(assessment_criteria_text);
         }
         function getAssessmentCriteriaText(intMark){
-            if(isNaN(intMark)){
+            if(!isFinite(intMark)){
                 return  '';
             }
             var assessment_criteria_text_array = <?php echo json_encode($assessment_criteria_text); ?>;
             var assessment_criteria_flags_array = <?php echo json_encode($assess_criteria_flags); ?>;
 
-            var assessment_criteria_text_array_obj = assessment_criteria_text_array[intMark];
+            // Criteria exist for whole marks 0-100 only; keep the lookup in range
+            intMark = Math.max(0, Math.min(100, intMark));
+            var assessment_criteria_text_array_obj = assessment_criteria_text_array ? assessment_criteria_text_array[intMark] : undefined;
+            if (!assessment_criteria_text_array_obj) {
+                return '';
+            }
             
             var class_text = assessment_criteria_text_array_obj[0];
             var grade_text = assessment_criteria_text_array_obj[1];

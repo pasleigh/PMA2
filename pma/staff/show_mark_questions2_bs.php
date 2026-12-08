@@ -162,7 +162,7 @@ function show_mark_questions_numeric2_bs($db, $cat, $cat_description, $weight_pc
         // Unmarked questions are stored as -1 (or NULL): show 0, and never a negative value
         $mark_w = (is_numeric($mark) && $mark > 0 && $q_weight > 0) ? min(100, round($mark / $q_weight)) : 0;
         $display_block .= "\n<input class='form-control' type='number' id='$nrid' name='$nrid' value='$mark_w' min='0' max='100' step='any' oninput=\"if(this.value!=='' && Number(this.value)<0){this.value=0;} if(Number(this.value)>100){this.value=100;}\">\n";
-        $marktot = $marktot + $mark;
+        $marktot = $marktot + max(0, $mark_w * $q_weight); // matches the box shown (unmarked -1 counts as 0)
 
         $display_block .= '<BR>';
         $display_block .= "</DIV>\n";
