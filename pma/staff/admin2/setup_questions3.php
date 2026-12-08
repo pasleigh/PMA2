@@ -337,7 +337,8 @@ the text indicates what to look for. Change the type on the
         &nbsp;
         <label>Mark fraction (%):
           <input type='number' id='qw$cat-$q' name='qw$cat-$q'
-                 value='$qw' min='0' max='100' step='1' size='4'>
+                 value='$qw' min='0' max='100' step='1' size='4'
+                 onchange='recalcSection($cat)'>
         </label>
         <table class='resp-table mt-1'>
           <thead><tr>
@@ -517,6 +518,7 @@ function updateResponseVisibility(cat, q) {
 
 // ─── Live mark calculation ────────────────────────────────────────────────────
 
+var IS_NUMERIC = <?php echo $is_numeric ? 'true' : 'false'; ?>;
 function recalcSection(cat) {
     var MAX_Q  = <?php echo $MAX_QUESTIONS; ?>;
     var numqs  = parseInt(document.getElementById('new_numqs' + cat).value, 10) || 0;
@@ -527,7 +529,14 @@ function recalcSection(cat) {
         var radios = document.getElementsByName('radio_c' + cat + '_q' + q);
         for (var i = 0; i < radios.length; i++) {
             if (radios[i].checked) {
-                total += parseFloat(radios[i].value) || 0;
+                var val = parseFloat(radios[i].value) || 0;
+                if (IS_NUMERIC) {
+                    // Numeric marking scales each question by its mark fraction (%), as the marking pages do
+                    var qwEl = document.getElementById('qw' + cat + '-' + q);
+                    var qw = qwEl ? parseFloat(qwEl.value) : 100;
+                    val *= (isNaN(qw) ? 100 : qw) / 100;
+                }
+                total += val;
                 break;
             }
         }
