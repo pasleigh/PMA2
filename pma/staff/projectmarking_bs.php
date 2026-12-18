@@ -198,7 +198,7 @@ foreach ($all_students_rows as $student_recs) {
                 $markers[$i][$j] = GetStaffNameFromID($db, $marker_id, $staff2, null);
                 $name = $markers_id[$i][$j];
                 // Does this marker_id match the current logged in staff
-                if (($this_staff_id == $marker_id) && ($j < $number_of_cols[$i])) {
+                if (!empty($marker_id) && !empty($this_staff_id) && ((string) $this_staff_id === (string) $marker_id) && ($j < $number_of_cols[$i])) {
                     $count_this_staff_marking++;
                 }
             }
@@ -380,7 +380,9 @@ foreach ($all_students_rows as $student_recs) {
             $table_row = "</tr>\n";
             $table_body .= $table_row;
         }
-    } else {// End of if $is_active = true
+    } elseif ($num_limit < 0) {// End of if $is_active = true
+        // Students with no active allocation have no markers, so they are only listed
+        // on the full view, not on a single marker's view (user=1).
         if ($is_allocated) {
             // Allocated but not active
             // Probably withdrawn
