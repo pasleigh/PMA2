@@ -540,7 +540,9 @@ if (IsAdmin($db, $this_staff_username)) {
         $('#studentlist').DataTable({
             //data: project_marking_data.markers,
             data: mydata,
-            "lengthMenu": [[10, 20, 30, 100, -1], [10, 20, 30, 100, "All"]]
+            "lengthMenu": [[10, 20, 30, 100, -1], [10, 20, 30, 100, "All"]],
+            // A single marker's view (user=1) shows all their students on one page
+            "pageLength": <?php echo ($num_limit >= 0) ? -1 : 10; ?>
         })
     });
 </script>
